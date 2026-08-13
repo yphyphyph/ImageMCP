@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+*.spec
+config.json
+*.log
+.idea/
+.vscode/
+.trae/
+src/
+target/
+config/
