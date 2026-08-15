@@ -11,7 +11,7 @@ import vision_client
 
 # 应用信息
 APP_TITLE = "ImageMCP 配置"
-APP_VERSION = "v1.1"
+APP_VERSION = "v1.1.1"
 APP_AUTHOR = "H"
 GIT_URL = "https://github.com/yphyphyph/ImageMCP"
 

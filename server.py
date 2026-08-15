@@ -8,7 +8,7 @@ import image_utils
 import logger
 import vision_client
 
-mcp = FastMCP("ImageMCP", version="1.1")
+mcp = FastMCP("ImageMCP", version="1.1.1")
 
 
 @mcp.tool()
@@ -42,7 +42,7 @@ async def analyze_image(image: str, question: str = "请详细描述这张图片
                         (time.perf_counter() - start) * 1000)
         return msg
     try:
-        data_uri = image_utils.to_data_uri(image)
+        data_uri = _resolve_image(image)
         result = await vision_client.chat_with_image(data_uri, question, cfg)
         logger.log_call("analyze_image", image, question, result, True,
                         (time.perf_counter() - start) * 1000)
@@ -51,6 +51,21 @@ async def analyze_image(image: str, question: str = "请详细描述这张图片
         logger.log_call("analyze_image", image, question, str(e), False,
                         (time.perf_counter() - start) * 1000)
         return str(e)
+
+
+def _resolve_image(image: str) -> str:
+    """把图片参数解析为 data URI。文件不存在时自动回退到剪贴板（粘贴图片的临时文件可能已被清理）。"""
+    try:
+        return image_utils.to_data_uri(image)
+    except image_utils.ImageError as e:
+        if "不存在" not in str(e) and "不是文件" not in str(e):
+            raise
+        try:
+            return image_utils.clipboard_to_data_uri()
+        except image_utils.ImageError as clip_err:
+            raise image_utils.ImageError(
+                f"{e}；且从剪贴板读取也失败：{clip_err}"
+            ) from clip_err
 
 
 if __name__ == "__main__":

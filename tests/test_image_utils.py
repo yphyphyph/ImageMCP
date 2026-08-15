@@ -1,4 +1,4 @@
-"""image_utils 测试：本地路径 / URL / data URI → data URI，格式与大小校验。"""
+"""image_utils 测试：本地路径 / URL / data URI → data URI，格式与大小校验，剪贴板读取。"""
 import base64
 
 import httpx
@@ -148,3 +148,63 @@ def test_url_unknown_extension_without_content_type(monkeypatch):
     _patch_client(monkeypatch, handler)
     with pytest.raises(image_utils.ImageError, match="不是图片"):
         image_utils.to_data_uri("https://example.com/file.xyz")
+
+
+# ---------- 剪贴板读取 ----------
+
+def _patch_grabclipboard(monkeypatch, value):
+    import PIL.Image as PILImage
+
+    monkeypatch.setattr(
+        image_utils, "ImageGrab", None, raising=False
+    )  # 确保走 getattr 兜底前先注入假模块
+
+    class _FakeImageGrab:
+        grabclipboard = staticmethod(lambda: value)
+
+    monkeypatch.setattr("PIL.ImageGrab", _FakeImageGrab)
+    return PILImage
+
+
+def test_clipboard_pil_image(monkeypatch):
+    import io
+    from PIL import Image
+
+    img = Image.new("RGB", (4, 4), (255, 0, 0))
+    monkeypatch.setattr("PIL.ImageGrab", type("G", (), {"grabclipboard": staticmethod(lambda: img)}), raising=False)
+
+    result = image_utils.clipboard_to_data_uri()
+    assert result.startswith("data:image/png;base64,")
+    decoded = base64.b64decode(result.split(",", 1)[1])
+    assert decoded.startswith(b"\x89PNG")
+
+
+def test_clipboard_empty(monkeypatch):
+    monkeypatch.setattr("PIL.ImageGrab", type("G", (), {"grabclipboard": staticmethod(lambda: None)}), raising=False)
+    with pytest.raises(image_utils.ImageError, match="剪贴板中没有图片"):
+        image_utils.clipboard_to_data_uri()
+
+
+def test_clipboard_file_list(monkeypatch, tmp_path):
+    png = tmp_path / "list.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\nlistfile")
+    monkeypatch.setattr(
+        "PIL.ImageGrab",
+        type("G", (), {"grabclipboard": staticmethod(lambda: [str(png), str(tmp_path / "nope.jpg")])}),
+        raising=False,
+    )
+    result = image_utils.clipboard_to_data_uri()
+    assert result.startswith("data:image/png;base64,")
+    assert base64.b64decode(result.split(",", 1)[1]) == b"\x89PNG\r\n\x1a\nlistfile"
+
+
+def test_clipboard_file_list_no_image(monkeypatch, tmp_path):
+    txt = tmp_path / "a.txt"
+    txt.write_text("hello")
+    monkeypatch.setattr(
+        "PIL.ImageGrab",
+        type("G", (), {"grabclipboard": staticmethod(lambda: [str(txt)])}),
+        raising=False,
+    )
+    with pytest.raises(image_utils.ImageError, match="没有可用的图片文件"):
+        image_utils.clipboard_to_data_uri()
