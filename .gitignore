@@ -9,6 +9,6 @@ config.json
 .idea/
 .vscode/
 .trae/
-src/
-target/
-config/
+.codegraph/
+docs/
+.omo/

@@ -3,14 +3,17 @@ import asyncio
 import queue
 import threading
 import tkinter as tk
+import webbrowser
+from pathlib import Path
 
 import config
 import vision_client
 
 # 应用信息
 APP_TITLE = "ImageMCP 配置"
-APP_VERSION = "v1.0"
+APP_VERSION = "v1.1"
 APP_AUTHOR = "H"
+GIT_URL = "https://github.com/yphyphyph/ImageMCP"
 
 # 横幅颜色
 _BG = "#f5f7fa"
@@ -55,7 +58,7 @@ def build_info_text() -> str:
     else:
         location = str(config._app_dir())
     return (
-        f"ImageMCP {APP_VERSION}（作者：{APP_AUTHOR}）配置信息（粘贴给 AI，AI 可据此帮我完成接入）\n"
+        f"ImageMCP {APP_VERSION}（作者：{APP_AUTHOR}）使用说明\n"
         "============================================================\n"
         "这是一个常驻系统托盘的 MCP 看图服务应用。\n\n"
         f"【程序位置】\n{location}\n\n"
@@ -71,6 +74,14 @@ def build_info_text() -> str:
         "【使用方式】\n"
         "确认 imagemcp.exe 已运行（托盘常驻）后，在对话中让助手\n"
         "「看这张图」，即会自动调用 analyze_image 识别图片。\n\n"
+        "【项目主页 / 源码】\n"
+        f"{GIT_URL}\n\n"
+        "【安装到全局（AI 自助）】\n"
+        "点主窗口「复制安装提示词」按钮（或打开 ai_rules/IMAGE_RULES.md），\n"
+        "把内容粘贴给任意 AI agent（Claude Code / opencode / Cursor 等）。\n"
+        "AI 会自查身份：只把「图片必须调用 analyze_image」规则安装到\n"
+        "它自己所在 agent 的全局规则文件（如 ~/.claude/CLAUDE.md），不会装其他 agent。\n"
+        "卸载：让 AI 删除规则文件中两个标记行之间的内容即可。\n\n"
         "【注意】\n"
         "· 若客户端连不上，请确认系统代理已排除 127.0.0.1/localhost\n"
         "· 配置保存在程序同目录的 config.json（api_base/api_key/model）\n"
@@ -145,7 +156,12 @@ class ConfigApp(tk.Tk):
         self.usage_btn = tk.Button(buttons, text="使用说明", width=12, command=self._open_usage,
                                    bg="#e8ecf3", fg="#1f2933", activebackground="#dbe1eb",
                                    relief="flat", font=("Microsoft YaHei", 10))
-        self.usage_btn.pack(side="left")
+        self.usage_btn.pack(side="left", padx=(0, 10))
+
+        self.install_btn = tk.Button(buttons, text="安装提示词", width=12, command=self._open_install_prompt,
+                                     bg="#18a058", fg="white", activebackground="#12804a",
+                                     activeforeground="white", relief="flat", font=("Microsoft YaHei", 10))
+        self.install_btn.pack(side="left")
 
         self.status_var = tk.StringVar(value="")
         self.status = tk.Label(self, textvariable=self.status_var, font=("Microsoft YaHei", 9),
@@ -153,12 +169,20 @@ class ConfigApp(tk.Tk):
 
         self.status.pack(fill="x", padx=16, pady=(8, 4))
 
-        footer = tk.Label(self, text=f"{APP_VERSION} · 作者 {APP_AUTHOR}",
+        footer_bar = tk.Frame(self, bg=_BG)
+        footer_bar.pack(side="bottom", fill="x", pady=(0, 8))
+
+        footer = tk.Label(footer_bar, text=f"{APP_VERSION} · 作者 {APP_AUTHOR}",
                           font=("Microsoft YaHei", 8), bg=_BG, fg="#9aa5b1")
-        footer.pack(side="bottom", pady=(0, 8))
+        footer.pack(side="left", padx=16)
+
+        git_label = tk.Label(footer_bar, text="GitHub ↗", font=("Microsoft YaHei", 8, "underline"),
+                             bg=_BG, fg="#2f6bff", cursor="hand2")
+        git_label.pack(side="right", padx=16)
+        git_label.bind("<Button-1>", lambda _e: webbrowser.open(GIT_URL))
 
     def _open_usage(self):
-        """弹出使用说明窗口，内含复制按钮。"""
+        """弹出使用说明窗口（只读，不能复制）。"""
         win = tk.Toplevel(self)
         win.title(f"ImageMCP 使用说明 {APP_VERSION} · {APP_AUTHOR}")
         win.configure(bg=_BG)
@@ -178,8 +202,39 @@ class ConfigApp(tk.Tk):
         bar = tk.Frame(win, bg=_BG)
         bar.pack(fill="x", padx=12, pady=(4, 12))
 
-        copy_btn = tk.Button(bar, text="复制全部信息", width=14,
-                             command=lambda: self._copy_info(win),
+        close_btn = tk.Button(bar, text="关闭", width=10, command=win.destroy,
+                              bg="#e8ecf3", fg="#1f2933", relief="flat",
+                              font=("Microsoft YaHei", 10))
+        close_btn.pack(side="right")
+
+    def _open_install_prompt(self):
+        """弹出「安装提示词」窗口：可查看 AI 自助安装提示词内容，并可复制。"""
+        win = tk.Toplevel(self)
+        win.title("ImageMCP 安装提示词（AI 自助安装）")
+        win.configure(bg=_BG)
+        win.geometry("700x600")
+        win.transient(self)
+        win.grab_set()
+
+        try:
+            content = self._rules_template_path().read_text(encoding="utf-8")
+        except OSError as e:
+            content = f"读取安装提示词失败：{e}"
+
+        text = tk.Text(win, font=("Consolas", 10), bg="#f0f4fa", fg="#263238",
+                       relief="flat", wrap="word")
+        text.pack(fill="both", expand=True, padx=12, pady=(12, 4))
+        scroll = tk.Scrollbar(win, command=text.yview)
+        scroll.pack(side="right", fill="y")
+        text.configure(yscrollcommand=scroll.set)
+        text.insert("1.0", content)
+        text.configure(state="disabled")
+
+        bar = tk.Frame(win, bg=_BG)
+        bar.pack(fill="x", padx=12, pady=(4, 12))
+
+        copy_btn = tk.Button(bar, text="复制全部", width=12,
+                             command=lambda: self._copy_install_prompt(content, win),
                              bg="#2f6bff", fg="white", activebackground="#2458dd",
                              activeforeground="white", relief="flat", font=("Microsoft YaHei", 10))
         copy_btn.pack(side="left")
@@ -189,13 +244,13 @@ class ConfigApp(tk.Tk):
                               font=("Microsoft YaHei", 10))
         close_btn.pack(side="right")
 
-    def _copy_info(self, win=None):
+    def _copy_install_prompt(self, content, win=None):
         self.clipboard_clear()
-        self.clipboard_append(build_info_text())
+        self.clipboard_append(content)
         self.update()
-        self._set_status("已复制到剪贴板，可直接粘贴给 AI", True)
+        self._set_status("✓ 安装提示词已复制，粘贴给你的 AI 即可", True)
         if win is not None:
-            tk.Label(win, text="✓ 已复制，可粘贴给 AI", bg=_BG,
+            tk.Label(win, text="✓ 已复制，可粘贴给任意 AI agent", bg=_BG,
                      fg=_OK_BG, font=("Microsoft YaHei", 10)).pack(anchor="w", padx=12, pady=(0, 8))
 
     def _entry(self, label, var):
@@ -232,6 +287,19 @@ class ConfigApp(tk.Tk):
             return
         self._set_banner(f"正在检测 {cfg['model']} 服务…", _CHECK_BG)
         self._start_test(cfg, note="已用保存的配置检测")
+
+    # ---------- 安装提示词 ----------
+
+    @staticmethod
+    def _rules_template_path():
+        """ai_rules/IMAGE_RULES.md 路径（源码模式与 PyInstaller 打包模式通用）。"""
+        import sys
+
+        if getattr(sys, "frozen", False):
+            base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+        else:
+            base = Path(__file__).resolve().parent
+        return base / "ai_rules" / "IMAGE_RULES.md"
 
     def _on_save(self):
         cfg = self._current_cfg()

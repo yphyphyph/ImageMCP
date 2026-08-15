@@ -72,7 +72,7 @@ class TrayApp:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("退出", self.quit),
         )
-        self.icon = pystray.Icon("ImageMCP", icon_img, "ImageMCP v1.0 · 作者 H", menu)
+        self.icon = pystray.Icon("ImageMCP", icon_img, "ImageMCP v1.1 · 作者 H", menu)
         threading.Thread(target=self.icon.run, daemon=True, name="tray").start()
 
     def show_window(self, *args):

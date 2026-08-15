@@ -12,7 +12,8 @@ if exist imagemcp.spec del /q imagemcp.spec
 
 echo.
 echo Building imagemcp.exe (tray app + HTTP MCP server) ...
-pyinstaller --onefile --windowed --name imagemcp --icon icon.ico --collect-all mcp --collect-all fastmcp --noconfirm main.py
+pyinstaller --onefile --windowed --name imagemcp --icon icon.ico --collect-all mcp --collect-all fastmcp --add-data "ai_rules;ai_rules" --noconfirm ^
+  --exclude-module numpy --exclude-module scipy --exclude-module PIL._avif --exclude-module watchfiles main.py
 if errorlevel 1 goto fail
 
 echo.
